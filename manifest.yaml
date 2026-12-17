@@ -1,0 +1,37 @@
+version: 0.0.1
+type: plugin
+author: pcaarvalho
+name: scrokroad
+icon: icon.svg
+icon_dark: icon_dark.svg
+label:
+  en_US: Scrokroad
+description:
+  en_US: Open-weight models, including uncensored variants, through one OpenAI-compatible API. Prepaid USD credits, a spend limit on every key, per-request usage.
+resource:
+  memory: 268435456
+  permission:
+    model:
+      enabled: true
+      llm: true
+      text_embedding: false
+      rerank: false
+      tts: false
+      speech2text: false
+      moderation: false
+plugins:
+  models:
+    - provider/scrokroad.yaml
+meta:
+  version: 0.0.1
+  arch:
+    - amd64
+    - arm64
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main
+  minimum_dify_version: null
+created_at: 2026-12-17T00:00:00Z
+privacy: PRIVACY.md
+verified: false

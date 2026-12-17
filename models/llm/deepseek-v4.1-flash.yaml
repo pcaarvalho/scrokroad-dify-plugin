@@ -1,0 +1,36 @@
+model: deepseek-v4.1-flash
+label:
+  en_US: DeepSeek V4.1 Flash
+model_type: llm
+features:
+  - agent-thought
+  - tool-call
+  - multi-tool-call
+  - stream-tool-call
+model_properties:
+  mode: chat
+  context_size: 1048576
+parameter_rules:
+  - name: max_tokens
+    use_template: max_tokens
+    default: 8192
+    min: 1
+    max: 262144
+  - name: reasoning_effort
+    label:
+      en_US: Reasoning Effort
+    type: string
+    help:
+      en_US: Reasoning effort for this model. Levels as published on https://scrokroad.com/models/deepseek-v4.1-flash ("none" turns reasoning off).
+    required: false
+    default: high
+    options:
+      - none
+      - low
+      - high
+      - max
+pricing:
+  input: '0.10'
+  output: '0.60'
+  unit: '0.000001'
+  currency: USD
