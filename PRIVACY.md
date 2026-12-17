@@ -4,6 +4,6 @@
 
 **What the plugin itself stores.** Nothing. It keeps no logs, caches or copies of prompts, outputs or keys. Your API key is stored by Dify as a secret credential.
 
-**What Scrokroad stores.** "Scrokroad never stores your prompts or completions. They pass through our gateway in memory and are discarded when the request ends." Scrokroad keeps only the billing metadata needed to charge you and show your usage: token counts, model, cost and timestamps. From https://scrokroad.com/pricing: "Our model providers' terms state that they do not retain prompts or outputs." Full policy: https://scrokroad.com/privacy
+**What Scrokroad stores.** "Scrokroad never stores your prompts or completions. They pass through our gateway in memory and are discarded when the request ends." Scrokroad keeps only the billing metadata needed to charge you and show your usage: token counts, model, cost and timestamps. Full policy: https://scrokroad.com/privacy
 
 **Contact:** hello@scrokroad.com
