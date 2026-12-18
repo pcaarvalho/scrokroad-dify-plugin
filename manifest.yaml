@@ -19,6 +19,9 @@ resource:
       tts: false
       speech2text: false
       moderation: false
+network:
+  domains:
+    - api.scrokroad.com
 plugins:
   models:
     - provider/scrokroad.yaml
