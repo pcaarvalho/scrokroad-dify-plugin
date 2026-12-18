@@ -6,13 +6,13 @@
 - **Contact:** hello@scrokroad.com
 
 ## What it adds beyond a plain endpoint
-- **Spend limit on every key.** Each Scrokroad API key carries its own spend limit, so a Dify workflow can't run past the budget you set for it.
+- **Optional per-key spend limits.** You can give each Scrokroad API key its own spend limit, so a Dify workflow can't run past the budget you set for it.
 - **Hold, then settle.** Before a request runs, its maximum cost is held from your prepaid balance; afterwards the actual tokens are charged and the rest returns at once. Your balance never goes negative.
 - **Per-request usage.** Every request appears in the Scrokroad console with its tokens and cost. Requests that fail before any output are not charged; internal retries are never charged.
 
 ## Setup
 1. Create an account at https://scrokroad.com/signup?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-setup and add prepaid credits (USD, $5 to $500 per top-up).
-2. Create an API key in the console (keys are shown once and stored only as a hash) and set its spend limit.
+2. Create an API key in the console (keys are shown once and stored only as a hash) and, optionally, set a spend limit on it.
 3. In Dify, go to **Settings → Model Provider → Scrokroad**, paste the key and save. The key is checked with `GET /v1/models`, which runs no inference and costs nothing.
 4. Pick a model in any LLM node. The **Reasoning Effort** parameter takes the levels published for each model.
 
