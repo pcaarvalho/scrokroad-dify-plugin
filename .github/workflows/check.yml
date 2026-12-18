@@ -1,0 +1,29 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Provider and model YAMLs load through the Dify SDK
+        run: |
+          python - <<'PY'
+          import yaml
+          from dify_plugin.entities.model.provider import ProviderEntity
+          p = ProviderEntity(**yaml.safe_load(open("provider/scrokroad.yaml")))
+          assert len(p.models) >= 1, "no models loaded"
+          print(len(p.models), "models:", [m.model for m in p.models])
+          PY
+      - name: Python compiles and imports
+        run: |
+          python -m py_compile main.py provider/scrokroad.py models/llm/llm.py
+          python -c "from models.llm.llm import ScrokroadLargeLanguageModel; from provider.scrokroad import ScrokroadModelProvider"
