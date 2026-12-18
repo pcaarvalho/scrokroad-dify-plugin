@@ -13,6 +13,9 @@ from dify_plugin.errors.model import CredentialsValidateFailedError
 logger = logging.getLogger(__name__)
 
 SCROKROAD_API_BASE = "https://api.scrokroad.com/v1"
+PLUGIN_VERSION = "0.0.2"  # keep in step with manifest.yaml
+# Names this plugin's traffic so Scrokroad can count calls per integration (a label, not tracking).
+USER_AGENT = f"scrokroad-dify/{PLUGIN_VERSION}"
 
 
 class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
@@ -47,7 +50,7 @@ class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
         try:
             response = requests.get(
                 f"{SCROKROAD_API_BASE}/models",
-                headers={"Authorization": f"Bearer {api_key}"},
+                headers={"Authorization": f"Bearer {api_key}", "User-Agent": USER_AGENT},
                 timeout=10,
             )
         except requests.exceptions.RequestException as ex:
@@ -81,3 +84,5 @@ class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
         credentials["stream_function_calling"] = "support"
         if "scrokroad_api_key" in credentials:
             credentials["api_key"] = credentials["scrokroad_api_key"]
+        # The SDK merges credentials["extra_headers"] into every request it sends.
+        credentials["extra_headers"] = {**(credentials.get("extra_headers") or {}), "User-Agent": USER_AGENT}
