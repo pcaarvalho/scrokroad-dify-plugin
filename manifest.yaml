@@ -8,6 +8,8 @@ label:
   en_US: Scrokroad
 description:
   en_US: Open-weight models, including uncensored variants, through one OpenAI-compatible API. Prepaid USD credits, optional per-key spend limits, per-request usage.
+tags:
+  - utilities
 resource:
   memory: 268435456
   permission:

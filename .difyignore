@@ -6,3 +6,6 @@ __pycache__/
 .env
 *.difypkg
 .github/
+.difyignore
+.gitignore
+.env.example
