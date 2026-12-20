@@ -32,6 +32,7 @@ MODEL = "qwen4-35b-uncensored"
 OTHER = "minimax-m3.1-flash"
 KEY = "sk-test-FAKE"
 PROMPT = "secret prompt text"
+BODY = "text from the response body"
 USAGE = {"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7}
 
 
@@ -76,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
         step = self.server.script[n - 1] if n <= len(self.server.script) else err(418)
         kind = step["kind"]
         if kind == "error":
-            payload = json.dumps({"error": {"message": "failed", "code": step["code"]}}).encode()
+            payload = json.dumps({"error": {"message": BODY, "code": step["code"]}}).encode()
             self._send(step["status"], payload, "application/json", {"x_request_id": f"req_{n}", **step["headers"]})
         elif kind == "drop":
             self.connection.shutdown(socket.SHUT_RDWR)
@@ -359,6 +360,26 @@ class DisclosureTest(Base):
         self.assertIn("req_2", text)
         self.assertNotIn(PROMPT, text)
         self.assertNotIn(KEY, text)
+
+    def test_log_lines_match_the_privacy_policy(self):
+        """PRIVACY.md lists what a log line has. Both kinds of line are pinned here, word for word."""
+        result = self.run_call([err(500), err(503), ok("the reply")], {"retries": 1, "fallback_model": OTHER})
+        self.assertEqual(result.text, "the reply")
+        self.assertEqual(
+            self.logs,
+            [
+                "Scrokroad: retry 1 of 1 in 1 s after HTTP 500, request id req_1",
+                f"Scrokroad: using fallback model {OTHER} after HTTP 503, request id req_2",
+            ],
+        )
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            closed = s.getsockname()[1]
+        lines = list(self.logs)
+        self.run_call([], {"retries": 1}, base=f"http://127.0.0.1:{closed}/v1")
+        self.assertEqual(self.logs, ["Scrokroad: retry 1 of 1 in 1 s after ConnectionError"])
+        for private in (PROMPT, KEY, BODY, "the reply"):
+            self.assertNotIn(private, "\n".join(lines + self.logs))
 
     def test_help_text_says_the_first_call_may_have_been_billed(self):
         for schema in SCHEMAS:
