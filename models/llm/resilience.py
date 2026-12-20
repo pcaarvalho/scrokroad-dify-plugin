@@ -1,0 +1,135 @@
+"""Optional retries and fallback for Scrokroad chat calls.
+
+Nothing here runs unless the user sets `retries` or `fallback_model` on a model. A call is only repeated when the API
+answered with an error status, or when the connection was never opened. Once the API has started a 200 response, or when
+the outcome is unknown (a timeout, or a connection dropped after the request was sent), the call is never repeated: the
+first request may have been processed and charged.
+"""
+
+import json
+import logging
+import time
+from collections.abc import Callable
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from typing import Optional, TypeVar
+
+import requests
+from dify_plugin.errors.model import InvokeError
+from urllib3.exceptions import MaxRetryError, NameResolutionError, NewConnectionError
+
+logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+MAX_RETRIES = 3
+BACKOFF_SECONDS = (1.0, 2.0, 4.0)
+# Longest total time one call may spend waiting between attempts. If the API asks for more, the error is returned.
+MAX_TOTAL_WAIT_SECONDS = 60.0
+# 5xx codes that mean "no answer in time": the request may still have run.
+TIMEOUT_STATUSES = frozenset({504, 522, 524, 598, 599})
+
+
+class ScrokroadAPIError(InvokeError):
+    """A non-200 reply. Keeps the SDK's message and adds what the retry rules need."""
+
+    def __init__(self, response: requests.Response) -> None:
+        super().__init__(f"API request failed with status code {response.status_code}: {response.text}")
+        self.status = response.status_code
+        self.request_id = response.headers.get("x-request-id")
+        self.retry_after = parse_retry_after(response.headers.get("retry-after"))
+        self.should_retry = response.headers.get("x-should-retry", "").strip().lower() != "false"
+        self.code = _error_code(response.text)
+
+
+def _error_code(text: str) -> Optional[str]:
+    try:
+        error = json.loads(text).get("error")
+    except (ValueError, AttributeError):
+        return None
+    code = error.get("code") if isinstance(error, dict) else None
+    return code if isinstance(code, str) else None
+
+
+def parse_retry_after(value: Optional[str]) -> Optional[float]:
+    """Seconds to wait, from either form of the header (a number or an HTTP date)."""
+    if not value:
+        return None
+    value = value.strip()
+    if value.isascii() and value.isdigit():
+        return float(value)
+    try:
+        when = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+
+
+def parse_retries(value: object) -> int:
+    """The `retries` setting, 0 when unset or not a whole number."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return 0
+    return max(0, min(value, MAX_RETRIES))
+
+
+def never_connected(error: BaseException) -> bool:
+    """True only when the connection was not opened, so the API cannot have received the request."""
+    if isinstance(error, requests.exceptions.ConnectTimeout):
+        return True
+    if not isinstance(error, requests.exceptions.ConnectionError):
+        return False
+    reason = error.args[0] if error.args else None
+    if isinstance(reason, MaxRetryError):
+        reason = reason.reason
+    return isinstance(reason, (NewConnectionError, NameResolutionError))
+
+
+def is_retryable(error: BaseException) -> bool:
+    if isinstance(error, ScrokroadAPIError):
+        if not error.should_retry:
+            return False
+        return error.status == 429 or (500 <= error.status <= 599 and error.status not in TIMEOUT_STATUSES)
+    return never_connected(error)
+
+
+def can_fall_back(error: BaseException) -> bool:
+    """True when another model could succeed where this one failed.
+
+    Account limits (rate or concurrency) and connection failures would hit the fallback model as well.
+    """
+    if not isinstance(error, ScrokroadAPIError) or not is_retryable(error):
+        return False
+    return error.status != 429 or error.code == "capacity_exceeded"
+
+
+def describe(error: BaseException) -> str:
+    """A short label for logs and messages: status and request id, never the prompt, the key or the response body."""
+    if isinstance(error, ScrokroadAPIError):
+        return f"HTTP {error.status}, request id {error.request_id or 'unknown'}"
+    return type(error).__name__
+
+
+def call_with_retries(
+    call: Callable[[], T], retries: int, failures: list[str], sleep: Optional[Callable[[float], None]] = None
+) -> T:
+    """Run `call`, repeating it up to `retries` times. Each failed attempt is added to `failures`."""
+    waited = 0.0
+    for attempt in range(retries + 1):
+        try:
+            return call()
+        except Exception as error:
+            failures.append(describe(error))
+            if attempt >= retries or not is_retryable(error):
+                raise
+            delay = BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS) - 1)]
+            retry_after = getattr(error, "retry_after", None)
+            if retry_after is not None:
+                delay = max(delay, retry_after)
+            if waited + delay > MAX_TOTAL_WAIT_SECONDS:
+                raise
+            logger.warning("Scrokroad: retry %d of %d in %.0f s after %s", attempt + 1, retries, delay, failures[-1])
+            (sleep or time.sleep)(delay)
+            waited += delay
+    raise AssertionError("unreachable")

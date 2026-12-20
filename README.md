@@ -10,6 +10,8 @@
 ## What it adds beyond a plain endpoint
 - **Optional per-key spend limits.** You can give each Scrokroad API key its own spend limit, so a Dify workflow can't run past the budget you set for it.
 - **Hold, then settle.** Before a request runs, its maximum cost is held from your prepaid balance; afterwards the actual tokens are charged and the rest returns at once. Your balance never goes negative.
+- **Optional retries.** Set **Retries** (0 to 3, off by default) on a model and the plugin sends a call again after a failed connection, HTTP 429 or a 5xx error, waiting as long as the API's `Retry-After` header asks, up to 60 seconds in total.
+- **Optional fallback model.** Choose a **Fallback Model** (off by default) and, if the first model is at capacity or returns a 5xx error, the plugin sends the call once to the second one, at that model's price.
 - **Per-request usage.** Every request appears in the Scrokroad console with its tokens and cost. Requests that fail before any output are not charged; internal retries are never charged.
 
 ## Setup
@@ -17,6 +19,25 @@
 2. Create an API key in the console (keys are shown once and stored only as a hash) and, optionally, set a spend limit on it.
 3. In Dify, go to **Settings → Model Provider → Scrokroad**, paste the key and save. The key is checked with `GET /v1/models`, which runs no inference and costs nothing.
 4. Pick a model in any LLM node. The **Reasoning Effort** parameter takes the levels published for each model.
+
+## Retries and fallback
+Both settings are off until you set them, and both work only before any output has started.
+
+| What happened | Retried | Sent to the fallback model |
+|---|---|---|
+| Connection could not be opened | Yes | No, it would fail the same way |
+| HTTP 429, model at capacity | Yes, after `Retry-After` | Yes |
+| HTTP 429, your rate or concurrency limit | Yes, after `Retry-After` | No, the limit is on your account |
+| HTTP 5xx, except timeouts | Yes | Yes |
+| Timeout (read timeout, HTTP 504), or connection lost mid-request | No | No |
+| HTTP 400, 401, 402, 403, 404 | No | No |
+| Any error after the API started its answer (HTTP 200) | No | No |
+
+- **Billing.** Every attempt is a separate request. A request that timed out or lost its connection may have run and been billed, so the plugin never repeats it. Your Scrokroad console lists each attempt with its charge.
+- **Nothing is hidden.** If the call fails in the end, the error lists every attempt with its status and request id. If a retry or the fallback succeeds, the plugin log has one line for each failed attempt.
+- **Which model answered.** Dify receives the id of the model that answered, so tokens and price follow that model.
+- **Settings.** The fallback model gets only the parameters it accepts: `max_tokens` is capped at its limit, and a Reasoning Effort level it does not have is left out.
+- These two settings are available on the models listed below, not on custom model ids.
 
 ## Models
 Prices in USD per 1M tokens (input / output), from https://scrokroad.com/pricing?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-models on 2026-12-18. The pricing page is authoritative; it also lists cached-input prices.
