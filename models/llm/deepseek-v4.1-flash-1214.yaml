@@ -23,7 +23,7 @@ parameter_rules:
     help:
       en_US: Reasoning effort for this model. Levels as published on https://scrokroad.com/models/deepseek-v4.1-flash-1214.
     required: false
-    default: high
+    default: low
     options:
       - low
       - medium

@@ -23,7 +23,7 @@ parameter_rules:
     help:
       en_US: Reasoning effort for this model. Levels as published on https://scrokroad.com/models/qwen4-35b-uncensored, except medium, which the API rejects for this model.
     required: false
-    default: high
+    default: low
     options:
       - none
       - low

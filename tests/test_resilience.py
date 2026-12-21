@@ -194,6 +194,12 @@ class DefaultsTest(Base):
                 set(rules["fallback_model"].options), {s.model for s in SCHEMAS} - {schema.model}, schema.model
             )
 
+    def test_reasoning_effort_defaults_to_low(self):
+        for schema in SCHEMAS:
+            rule = {rule.name: rule for rule in schema.parameter_rules}["reasoning_effort"]
+            self.assertEqual(rule.default, "low", schema.model)
+            self.assertIn("low", rule.options, schema.model)
+
     def test_one_request_without_settings(self):
         for status in (429, 500, 503):
             with self.subTest(status=status):

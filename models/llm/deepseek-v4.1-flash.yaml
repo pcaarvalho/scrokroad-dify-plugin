@@ -23,7 +23,7 @@ parameter_rules:
     help:
       en_US: Reasoning effort for this model. Levels as published on https://scrokroad.com/models/deepseek-v4.1-flash ("none" turns reasoning off).
     required: false
-    default: high
+    default: low
     options:
       - none
       - low

@@ -33,7 +33,7 @@ from models.llm.resilience import (
 logger = logging.getLogger(__name__)
 
 SCROKROAD_API_BASE = "https://api.scrokroad.com/v1"
-PLUGIN_VERSION = "0.0.2"  # keep in step with manifest.yaml
+PLUGIN_VERSION = "0.0.3"  # keep in step with manifest.yaml
 # Names this plugin's traffic so Scrokroad can count calls per integration (a label, not tracking).
 USER_AGENT = f"scrokroad-dify/{PLUGIN_VERSION}"
 
