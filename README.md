@@ -23,6 +23,8 @@
 ## Retries and fallback
 Both settings are off until you set them, and both work only before any output has started.
 
+Without them, an error is shown in Dify as a short message with the request id, for example: "Scrokroad: deepseek-v4.1-flash is temporarily unavailable. Try again or pick another model (request id ...)."
+
 | What happened | Retried | Sent to the fallback model |
 |---|---|---|
 | Connection could not be opened | Yes | No, it would fail the same way |
@@ -31,9 +33,10 @@ Both settings are off until you set them, and both work only before any output h
 | HTTP 5xx, except timeouts | Yes | Yes |
 | Timeout (read timeout, HTTP 504), or connection lost mid-request | No | No |
 | HTTP 400, 401, 402, 403, 404 | No | No |
-| Any error after the API started its answer (HTTP 200) | No | No |
+| Error event in the HTTP 200 stream before any output: model unavailable or at capacity | Yes | Yes |
+| Error event after output has started, or a timeout event | No | No |
 
-- **Billing.** Every attempt is a separate request. A request that timed out or lost its connection may have run and been billed, so the plugin never repeats it. Your Scrokroad console lists each attempt with its charge.
+- **Billing.** Every attempt is a separate request. A request that failed before any output is not charged. A request that timed out or lost its connection may have run and been billed, so the plugin never repeats it. Your Scrokroad console lists each attempt with its charge.
 - **Nothing is hidden.** If the call fails in the end, the error lists every attempt with its status and request id. If a retry or the fallback succeeds, the plugin log has one line for each failed attempt.
 - **Which model answered.** Dify receives the id of the model that answered, so tokens and price follow that model.
 - **Settings.** The fallback model gets only the parameters it accepts: `max_tokens` is capped at its limit, and a Reasoning Effort level it does not have is left out.

@@ -10,13 +10,31 @@ from dify_plugin.entities import I18nObject
 from dify_plugin.entities.model import AIModelEntity, FetchFrom, ModelFeature, ModelType
 from dify_plugin.entities.model.llm import LLMMode, LLMResult
 from dify_plugin.entities.model.message import PromptMessage, PromptMessageFunction, PromptMessageTool
-from dify_plugin.errors.model import CredentialsValidateFailedError, InvokeError
+from dify_plugin.errors.model import (
+    CredentialsValidateFailedError,
+    InvokeError,
+    InvokeRateLimitError,
+    InvokeServerUnavailableError,
+)
 
-from models.llm.resilience import ScrokroadAPIError, call_with_retries, can_fall_back, describe, parse_retries
+from models.llm.resilience import (
+    ScrokroadAPIError,
+    ScrokroadStreamError,
+    ScrokroadStreamRateLimited,
+    ScrokroadStreamUnavailable,
+    call_with_retries,
+    can_fall_back,
+    describe,
+    parse_retries,
+    stream_error,
+)
 
 logger = logging.getLogger(__name__)
 
 SCROKROAD_API_BASE = "https://api.scrokroad.com/v1"
+PLUGIN_VERSION = "0.0.2"  # keep in step with manifest.yaml
+# Names this plugin's traffic so Scrokroad can count calls per integration (a label, not tracking).
+USER_AGENT = f"scrokroad-dify/{PLUGIN_VERSION}"
 
 
 class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
@@ -46,7 +64,7 @@ class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
         try:
             try:
                 return call_with_retries(lambda: call(model, parameters), retries, failures)
-            except ScrokroadAPIError as error:
+            except (ScrokroadAPIError, ScrokroadStreamError) as error:
                 if not fallback_model or fallback_model == model or not can_fall_back(error):
                     raise
                 fallback_parameters = self._fallback_parameters(fallback_model, credentials, parameters, tools)
@@ -58,12 +76,30 @@ class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
                 except Exception as fallback_error:
                     failures.append(f"{fallback_model}: {describe(fallback_error)}")
                     raise
-        except (ScrokroadAPIError, requests.exceptions.ConnectionError, requests.exceptions.Timeout) as error:
+        except (
+            ScrokroadAPIError,
+            ScrokroadStreamError,
+            requests.exceptions.ConnectionError,
+            requests.exceptions.Timeout,
+        ) as error:
             if len(failures) < 2:
                 raise
             # Show every attempt, so a repeated call is never hidden from whoever reads the error.
+            summary = f"[{len(failures)} attempts: {'; '.join(failures)}]"
+            if isinstance(error, ScrokroadStreamError):
+                error.description = f"{error.description} {summary}"
+                raise
             kind = InvokeError if isinstance(error, ScrokroadAPIError) else type(error)
-            raise kind(f"{error} [{len(failures)} attempts: {'; '.join(failures)}]") from error
+            raise kind(f"{error} {summary}") from error
+
+    @property
+    def _invoke_error_mapping(self) -> dict[type[InvokeError], list[type[Exception]]]:
+        mapping = {key: list(value) for key, value in super()._invoke_error_mapping.items()}
+        mapping.setdefault(InvokeServerUnavailableError, []).insert(0, ScrokroadStreamUnavailable)
+        mapping.setdefault(InvokeRateLimitError, []).insert(0, ScrokroadStreamRateLimited)
+        # Dify shows these by type name with their message; any other exception type reaches the user as a traceback.
+        return {InvokeServerUnavailableError: mapping.pop(InvokeServerUnavailableError),
+                InvokeRateLimitError: mapping.pop(InvokeRateLimitError), **mapping}
 
     def _generate(
         self,
@@ -110,8 +146,39 @@ class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
             response.encoding = "utf-8"
         if response.status_code != 200:
             raise ScrokroadAPIError(response)
-        handle = self._handle_generate_stream_response if stream else self._handle_generate_response
-        return handle(model, credentials, response, prompt_messages)
+        if not stream:
+            return self._handle_generate_response(model, credentials, response, prompt_messages)
+        chunks = self._handle_generate_stream_response(model, credentials, response, prompt_messages)
+        request_id = response.headers.get("x-request-id")
+        # Read up to the first chunk here, so an error event that comes before any output is raised from this call,
+        # where the retry and fallback settings apply, instead of reaching Dify as a Python traceback.
+        try:
+            first = next(chunks)
+        except StopIteration:
+            return iter(())
+        except ValueError as error:
+            raise self._stream_error_or_original(model, error, request_id, started=False) from None
+        return self._rest_of_stream(model, first, chunks, request_id)
+
+    def _rest_of_stream(self, model: str, first, chunks: Generator, request_id: Optional[str]) -> Generator:
+        yield first
+        try:
+            yield from chunks
+        except ValueError as error:
+            # Output has started: never repeated. Raised as the SDK's own type, so Dify shows the message.
+            mapped = self._stream_error_or_original(model, error, request_id, started=True)
+            if isinstance(mapped, ScrokroadStreamError):
+                kind = InvokeRateLimitError if isinstance(mapped, ScrokroadStreamRateLimited) else InvokeServerUnavailableError
+                raise kind(mapped.description) from None
+            raise
+
+    @staticmethod
+    def _stream_error_or_original(model: str, error: ValueError, request_id: Optional[str], started: bool) -> Exception:
+        """The SDK raises ValueError(<the event's error object>) for an error event inside the stream."""
+        event = error.args[0] if error.args else None
+        if not isinstance(event, dict):
+            return error
+        return stream_error(model, event, request_id, started)
 
     def _fallback_parameters(
         self, model: str, credentials: dict, parameters: dict, tools: Optional[list[PromptMessageTool]]
@@ -145,7 +212,7 @@ class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
         try:
             response = requests.get(
                 f"{SCROKROAD_API_BASE}/models",
-                headers={"Authorization": f"Bearer {api_key}"},
+                headers={"Authorization": f"Bearer {api_key}", "User-Agent": USER_AGENT},
                 timeout=10,
             )
         except requests.exceptions.RequestException as ex:
@@ -179,3 +246,5 @@ class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
         credentials["stream_function_calling"] = "support"
         if "scrokroad_api_key" in credentials:
             credentials["api_key"] = credentials["scrokroad_api_key"]
+        # Sent with every request (see _generate).
+        credentials["extra_headers"] = {**(credentials.get("extra_headers") or {}), "User-Agent": USER_AGENT}

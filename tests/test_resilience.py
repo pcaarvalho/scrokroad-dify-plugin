@@ -20,7 +20,12 @@ import yaml  # noqa: E402
 from dify_plugin import OAICompatLargeLanguageModel  # noqa: E402
 from dify_plugin.entities.model.message import PromptMessageTool, UserPromptMessage  # noqa: E402
 from dify_plugin.entities.model.provider import ProviderEntity  # noqa: E402
-from dify_plugin.errors.model import InvokeConnectionError, InvokeError  # noqa: E402
+from dify_plugin.errors.model import (  # noqa: E402
+    InvokeConnectionError,
+    InvokeError,
+    InvokeRateLimitError,
+    InvokeServerUnavailableError,
+)
 
 from models.llm import llm as llm_module  # noqa: E402
 from models.llm import resilience  # noqa: E402
@@ -86,8 +91,10 @@ class Handler(BaseHTTPRequestHandler):
         elif kind == "partial":
             # Some output, then an error event inside the 200 stream.
             events = [_chunk(body["model"], {"content": t}) for t in step["texts"]]
-            events.append({"error": {"message": "provider lost", "code": "upstream_error"}})
-            self._send(200, _sse(events), "text/event-stream")
+            code = step.get("code", "upstream_error")
+            # The shape the gateway sends (seen in Dify Cloud on 2026-12-21, after ~40 s of keep-alives).
+            events.append({"error": {"message": f"{body['model']} is temporarily unavailable.", "type": "service_unavailable_error", "code": code}})
+            self._send(200, b": keep-alive\n\n" + _sse(events), "text/event-stream", {"x_request_id": f"req_{n}"})
         elif body["stream"]:
             events = [
                 _chunk(body["model"], {"content": step["text"]}),
@@ -256,10 +263,22 @@ class RetryTest(Base):
         self.assertEqual((len(self.sent), result.text), (1, "some "))
         self.assertIsNotNone(result.error)
 
-    def test_no_retry_once_the_stream_started_even_without_text(self):
-        result = self.run_call([{"kind": "partial", "texts": []}, ok()], {"retries": 3, "fallback_model": OTHER})
-        self.assertEqual((len(self.sent), result.text), (1, ""))
-        self.assertIsNotNone(result.error)
+    def test_error_event_before_any_output_is_retried(self):
+        # Nothing was delivered, so the gateway charges nothing for the first request.
+        result = self.run_call([{"kind": "partial", "texts": []}, ok()], {"retries": 3})
+        self.assertEqual((len(self.sent), result.text, result.error), (2, "hello", None))
+        self.assertEqual(self.sleeps, [1.0])
+        self.assertEqual(self.logs, ["Scrokroad: retry 1 of 3 in 1 s after HTTP 200 stream error, request id req_1"])
+
+    def test_error_event_before_any_output_uses_the_fallback(self):
+        result = self.run_call([{"kind": "partial", "texts": [], "code": "upstream_unavailable"}, ok()], {"fallback_model": OTHER})
+        self.assertEqual((result.text, result.models, [b["model"] for b in self.sent]), ("hello", {OTHER}, [MODEL, OTHER]))
+
+    def test_timeout_event_is_not_retried(self):
+        result = self.run_call([{"kind": "partial", "texts": [], "code": "upstream_timeout"}, ok()], {"retries": 3, "fallback_model": OTHER})
+        self.assertEqual(len(self.sent), 1)
+        self.assertIs(type(result.error), InvokeServerUnavailableError)
+        self.assertIn("took too long", str(result.error))
 
     def test_no_retry_when_the_outcome_is_unknown(self):
         settings = {"retries": 3, "fallback_model": OTHER}
@@ -280,6 +299,37 @@ class RetryTest(Base):
     def test_x_should_retry_false_is_respected(self):
         self.run_call([err(503, x_should_retry="false"), ok()], {"retries": 3, "fallback_model": OTHER})
         self.assertEqual(len(self.sent), 1)
+
+
+class StreamErrorMessageTest(Base):
+    """An error event inside the stream reaches Dify as one of the SDK's error types, with a short message.
+    Any other exception type (the SDK raises ValueError) is shown to the Dify user as a Python traceback."""
+
+    def test_before_output_without_settings(self):
+        result = self.run_call([{"kind": "partial", "texts": [], "code": "upstream_unavailable"}, ok()])
+        self.assertEqual(len(self.sent), 1)
+        self.assertIs(type(result.error), InvokeServerUnavailableError)
+        message = str(result.error)
+        self.assertIn(f"Scrokroad: {MODEL} is temporarily unavailable. Try again or pick another model (request id req_1).", message)
+        self.assertNotIn("Traceback", message)
+        self.assertNotIn("service_unavailable_error", message)
+
+    def test_capacity_event_is_a_rate_limit_error(self):
+        result = self.run_call([{"kind": "partial", "texts": [], "code": "rate_limited"}])
+        self.assertIs(type(result.error), InvokeRateLimitError)
+        self.assertIn("at capacity", str(result.error))
+
+    def test_after_output(self):
+        result = self.run_call([{"kind": "partial", "texts": ["some "], "code": "upstream_unavailable"}, ok()], {"retries": 3})
+        self.assertEqual((len(self.sent), result.text), (1, "some "))
+        self.assertIs(type(result.error), InvokeServerUnavailableError)
+        self.assertIn("the answer above is incomplete (request id req_1)", str(result.error))
+
+    def test_every_attempt_is_listed(self):
+        script = [{"kind": "partial", "texts": [], "code": "upstream_unavailable"}] * 2
+        result = self.run_call(script, {"retries": 1})
+        self.assertIs(type(result.error), InvokeServerUnavailableError)
+        self.assertIn("[2 attempts: HTTP 200 stream error, request id req_1; HTTP 200 stream error, request id req_2]", str(result.error))
 
 
 class RetryAfterTest(Base):

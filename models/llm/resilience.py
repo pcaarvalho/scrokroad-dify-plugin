@@ -1,9 +1,10 @@
 """Optional retries and fallback for Scrokroad chat calls.
 
 Nothing here runs unless the user sets `retries` or `fallback_model` on a model. A call is only repeated when the API
-answered with an error status, or when the connection was never opened. Once the API has started a 200 response, or when
-the outcome is unknown (a timeout, or a connection dropped after the request was sent), the call is never repeated: the
-first request may have been processed and charged.
+answered with an error status, when the connection was never opened, or when a 200 stream carried an error event
+(model unavailable or at capacity) before any output: then nothing was delivered and the request is not charged. Once
+output has started, or when the outcome is unknown (a timeout, or a connection dropped after the request was sent), the
+call is never repeated: the first request may have been processed and charged.
 """
 
 import json
@@ -28,6 +29,50 @@ BACKOFF_SECONDS = (1.0, 2.0, 4.0)
 MAX_TOTAL_WAIT_SECONDS = 60.0
 # 5xx codes that mean "no answer in time": the request may still have run.
 TIMEOUT_STATUSES = frozenset({504, 522, 524, 598, 599})
+
+
+# Error codes of an error event inside a 200 stream that may be sent again, or to the fallback model, when the event
+# came before any output: the model never started answering, so nothing was delivered and the request is not charged.
+# Timeouts are not in the list: like HTTP 504, a repeat would wait just as long.
+STREAM_RETRY_CODES = frozenset({"upstream_unavailable", "upstream_error", "rate_limited", "capacity_exceeded"})
+
+
+class ScrokroadStreamError(InvokeError):
+    """An error event inside a 200 stream, with a short message for the person using Dify."""
+
+    def __init__(self, model: str, event: object, request_id: Optional[str], started: bool) -> None:
+        error = event if isinstance(event, dict) else {}
+        code = error.get("code")
+        self.code = code if isinstance(code, str) else None
+        self.request_id = request_id
+        self.started = started
+        reference = f" (request id {request_id})" if request_id else ""
+        if self.code in ("upstream_unavailable", "upstream_error"):
+            what = f"{model} is temporarily unavailable. Try again or pick another model"
+        elif self.code in ("rate_limited", "capacity_exceeded"):
+            what = f"{model} is at capacity right now. Try again shortly or pick another model"
+        elif self.code == "upstream_timeout":
+            what = f"{model} took too long to answer. Try again or pick another model"
+        else:
+            what = f"the request to {model} failed ({self.code or 'unknown error'})"
+        if started:
+            what += "; the answer above is incomplete"
+        super().__init__(f"Scrokroad: {what}{reference}.")
+
+
+class ScrokroadStreamUnavailable(ScrokroadStreamError):
+    """Reported to Dify as InvokeServerUnavailableError."""
+
+
+class ScrokroadStreamRateLimited(ScrokroadStreamError):
+    """Reported to Dify as InvokeRateLimitError."""
+
+
+def stream_error(model: str, event: object, request_id: Optional[str], started: bool) -> ScrokroadStreamError:
+    code = event.get("code") if isinstance(event, dict) else None
+    if code in ("rate_limited", "capacity_exceeded"):
+        return ScrokroadStreamRateLimited(model, event, request_id, started)
+    return ScrokroadStreamUnavailable(model, event, request_id, started)
 
 
 class ScrokroadAPIError(InvokeError):
@@ -87,6 +132,8 @@ def never_connected(error: BaseException) -> bool:
 
 
 def is_retryable(error: BaseException) -> bool:
+    if isinstance(error, ScrokroadStreamError):
+        return not error.started and error.code in STREAM_RETRY_CODES
     if isinstance(error, ScrokroadAPIError):
         if not error.should_retry:
             return False
@@ -99,6 +146,9 @@ def can_fall_back(error: BaseException) -> bool:
 
     Account limits (rate or concurrency) and connection failures would hit the fallback model as well.
     """
+    if isinstance(error, ScrokroadStreamError):
+        # An error event comes from the model, not from the account: another model can answer.
+        return is_retryable(error)
     if not isinstance(error, ScrokroadAPIError) or not is_retryable(error):
         return False
     return error.status != 429 or error.code == "capacity_exceeded"
@@ -108,6 +158,8 @@ def describe(error: BaseException) -> str:
     """A short label for logs and messages: status and request id, never the prompt, the key or the response body."""
     if isinstance(error, ScrokroadAPIError):
         return f"HTTP {error.status}, request id {error.request_id or 'unknown'}"
+    if isinstance(error, ScrokroadStreamError):
+        return f"HTTP 200 stream error, request id {error.request_id or 'unknown'}"
     return type(error).__name__
 
 
