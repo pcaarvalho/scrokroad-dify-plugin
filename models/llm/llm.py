@@ -12,6 +12,8 @@ from dify_plugin.entities.model.llm import LLMMode, LLMResult
 from dify_plugin.entities.model.message import PromptMessage, PromptMessageFunction, PromptMessageTool
 from dify_plugin.errors.model import (
     CredentialsValidateFailedError,
+    InvokeAuthorizationError,
+    InvokeBadRequestError,
     InvokeError,
     InvokeRateLimitError,
     InvokeServerUnavailableError,
@@ -21,7 +23,6 @@ from models.llm.resilience import (
     ScrokroadAPIError,
     ScrokroadStreamError,
     ScrokroadStreamRateLimited,
-    ScrokroadStreamUnavailable,
     call_with_retries,
     can_fall_back,
     describe,
@@ -86,20 +87,27 @@ class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
                 raise
             # Show every attempt, so a repeated call is never hidden from whoever reads the error.
             summary = f"[{len(failures)} attempts: {'; '.join(failures)}]"
-            if isinstance(error, ScrokroadStreamError):
+            if isinstance(error, (ScrokroadAPIError, ScrokroadStreamError)):
                 error.description = f"{error.description} {summary}"
                 raise
-            kind = InvokeError if isinstance(error, ScrokroadAPIError) else type(error)
-            raise kind(f"{error} {summary}") from error
+            raise type(error)(f"{error} {summary}") from error
 
-    @property
-    def _invoke_error_mapping(self) -> dict[type[InvokeError], list[type[Exception]]]:
-        mapping = {key: list(value) for key, value in super()._invoke_error_mapping.items()}
-        mapping.setdefault(InvokeServerUnavailableError, []).insert(0, ScrokroadStreamUnavailable)
-        mapping.setdefault(InvokeRateLimitError, []).insert(0, ScrokroadStreamRateLimited)
-        # Dify shows these by type name with their message; any other exception type reaches the user as a traceback.
-        return {InvokeServerUnavailableError: mapping.pop(InvokeServerUnavailableError),
-                InvokeRateLimitError: mapping.pop(InvokeRateLimitError), **mapping}
+    def _transform_invoke_error(self, error: Exception) -> InvokeError:
+        """Dify shows the SDK's own error types by their message; any other type reaches the user as a traceback."""
+        if isinstance(error, ScrokroadStreamError):
+            kind = InvokeRateLimitError if isinstance(error, ScrokroadStreamRateLimited) else InvokeServerUnavailableError
+            return kind(description=error.description)
+        if isinstance(error, ScrokroadAPIError):
+            if error.status == 429:
+                kind = InvokeRateLimitError
+            elif error.status in (401, 403):
+                kind = InvokeAuthorizationError
+            elif error.status >= 500:
+                kind = InvokeServerUnavailableError
+            else:
+                kind = InvokeBadRequestError
+            return kind(description=error.description)
+        return super()._transform_invoke_error(error)
 
     def _generate(
         self,
@@ -145,7 +153,7 @@ class ScrokroadLargeLanguageModel(OAICompatLargeLanguageModel):
         if response.encoding is None or response.encoding == "ISO-8859-1":
             response.encoding = "utf-8"
         if response.status_code != 200:
-            raise ScrokroadAPIError(response)
+            raise ScrokroadAPIError(response, model)
         if not stream:
             return self._handle_generate_response(model, credentials, response, prompt_messages)
         chunks = self._handle_generate_stream_response(model, credentials, response, prompt_messages)

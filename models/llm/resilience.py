@@ -76,24 +76,50 @@ def stream_error(model: str, event: object, request_id: Optional[str], started: 
 
 
 class ScrokroadAPIError(InvokeError):
-    """A non-200 reply. Keeps the SDK's message and adds what the retry rules need."""
+    """A non-200 reply, with a short message for the person using Dify and what the retry rules need."""
 
-    def __init__(self, response: requests.Response) -> None:
-        super().__init__(f"API request failed with status code {response.status_code}: {response.text}")
+    def __init__(self, response: requests.Response, model: str = "the model") -> None:
         self.status = response.status_code
         self.request_id = response.headers.get("x-request-id")
         self.retry_after = parse_retry_after(response.headers.get("retry-after"))
         self.should_retry = response.headers.get("x-should-retry", "").strip().lower() != "false"
-        self.code = _error_code(response.text)
+        error = _error_object(response.text)
+        code, message, details = error.get("code"), error.get("message"), error.get("details")
+        self.code = code if isinstance(code, str) else None
+        reason = details.get("reason") if isinstance(details, dict) else None
+        self.reason = reason if isinstance(reason, str) else None
+        api_message = " ".join(message.split())[:300] if isinstance(message, str) else ""
+        super().__init__(_api_error_text(self, model, api_message))
+
+    @property
+    def model_at_capacity(self) -> bool:
+        """A 429 about the model's shared capacity, not about this account's own limits."""
+        return self.status == 429 and (self.code == "capacity_exceeded" or self.reason == "upstream_capacity")
 
 
-def _error_code(text: str) -> Optional[str]:
+def _error_object(text: str) -> dict:
     try:
         error = json.loads(text).get("error")
     except (ValueError, AttributeError):
-        return None
-    code = error.get("code") if isinstance(error, dict) else None
-    return code if isinstance(code, str) else None
+        return {}
+    return error if isinstance(error, dict) else {}
+
+
+def _api_error_text(error: "ScrokroadAPIError", model: str, api_message: str) -> str:
+    reference = f"HTTP {error.status}, request id {error.request_id or 'unknown'}"
+    if error.model_at_capacity:
+        what = f"{model} is at capacity right now. Try again shortly or pick another model"
+    elif error.status == 429:
+        what = "this API key reached its request rate or concurrency limit. Try again shortly"
+    elif error.status in TIMEOUT_STATUSES:
+        what = f"{model} took too long to answer. Try again or pick another model"
+    elif error.status >= 500:
+        what = f"{model} is temporarily unavailable. Try again or pick another model"
+    elif error.status in (401, 403):
+        what = "the API key was not accepted. Check it in Settings → Model Provider → Scrokroad"
+    else:
+        what = api_message or "the API refused the request"
+    return f"Scrokroad: {what} ({reference})."
 
 
 def parse_retry_after(value: Optional[str]) -> Optional[float]:
@@ -151,7 +177,7 @@ def can_fall_back(error: BaseException) -> bool:
         return is_retryable(error)
     if not isinstance(error, ScrokroadAPIError) or not is_retryable(error):
         return False
-    return error.status != 429 or error.code == "capacity_exceeded"
+    return error.status != 429 or error.model_at_capacity
 
 
 def describe(error: BaseException) -> str:

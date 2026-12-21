@@ -21,6 +21,8 @@ from dify_plugin import OAICompatLargeLanguageModel  # noqa: E402
 from dify_plugin.entities.model.message import PromptMessageTool, UserPromptMessage  # noqa: E402
 from dify_plugin.entities.model.provider import ProviderEntity  # noqa: E402
 from dify_plugin.errors.model import (  # noqa: E402
+    InvokeAuthorizationError,
+    InvokeBadRequestError,
     InvokeConnectionError,
     InvokeError,
     InvokeRateLimitError,
@@ -82,7 +84,8 @@ class Handler(BaseHTTPRequestHandler):
         step = self.server.script[n - 1] if n <= len(self.server.script) else err(418)
         kind = step["kind"]
         if kind == "error":
-            payload = json.dumps({"error": {"message": BODY, "code": step["code"]}}).encode()
+            error = {"message": step.get("message", BODY), "code": step["code"], **({"details": step["details"]} if "details" in step else {})}
+            payload = json.dumps({"error": error}).encode()
             self._send(step["status"], payload, "application/json", {"x_request_id": f"req_{n}", **step["headers"]})
         elif kind == "drop":
             self.connection.shutdown(socket.SHUT_RDWR)
@@ -330,6 +333,49 @@ class StreamErrorMessageTest(Base):
         result = self.run_call(script, {"retries": 1})
         self.assertIs(type(result.error), InvokeServerUnavailableError)
         self.assertIn("[2 attempts: HTTP 200 stream error, request id req_1; HTTP 200 stream error, request id req_2]", str(result.error))
+
+
+# The 429 seen in Dify Cloud on 2026-12-21: the model's shared capacity, not the account's limit.
+CAPACITY_429 = {
+    "kind": "error", "status": 429, "code": "rate_limited", "headers": {"retry_after": "15"},
+    "message": "The model is at capacity right now. Retry shortly.",
+    "details": {"retry_after_seconds": 15, "reason": "upstream_capacity"},
+}
+
+
+class HTTPErrorMessageTest(Base):
+    """A non-200 reply also reaches Dify as one of the SDK's error types, with a short message and no response body."""
+
+    def test_model_at_capacity(self):
+        result = self.run_call([CAPACITY_429, ok()])
+        self.assertEqual(len(self.sent), 1)
+        self.assertIs(type(result.error), InvokeRateLimitError)
+        self.assertIn(
+            f"Scrokroad: {MODEL} is at capacity right now. Try again shortly or pick another model (HTTP 429, request id req_1).",
+            str(result.error),
+        )
+        self.assertNotIn("rate_limit_error", str(result.error))
+        self.assertNotIn("upstream_capacity", str(result.error))
+
+    def test_model_at_capacity_uses_the_fallback(self):
+        result = self.run_call([CAPACITY_429, ok()], {"fallback_model": OTHER})
+        self.assertEqual((result.text, [b["model"] for b in self.sent]), ("hello", [MODEL, OTHER]))
+
+    def test_account_limit_is_not_called_capacity(self):
+        result = self.run_call([err(429, "rate_limited")])
+        self.assertIs(type(result.error), InvokeRateLimitError)
+        self.assertIn("this API key reached its request rate or concurrency limit", str(result.error))
+
+    def test_unavailable(self):
+        result = self.run_call([err(503, "upstream_unavailable")])
+        self.assertIs(type(result.error), InvokeServerUnavailableError)
+        self.assertIn(f"Scrokroad: {MODEL} is temporarily unavailable. Try again or pick another model (HTTP 503, request id req_1).", str(result.error))
+
+    def test_key_and_balance(self):
+        self.assertIs(type(self.run_call([err(401, "invalid_api_key")]).error), InvokeAuthorizationError)
+        result = self.run_call([{**err(402, "insufficient_credits"), "message": "Insufficient credits. Add credits at https://scrokroad.com/billing."}])
+        self.assertIs(type(result.error), InvokeBadRequestError)
+        self.assertIn("Scrokroad: Insufficient credits. Add credits at https://scrokroad.com/billing. (HTTP 402, request id req_1).", str(result.error))
 
 
 class RetryAfterTest(Base):
