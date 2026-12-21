@@ -25,7 +25,7 @@ Both settings are off until you set them, and both work only before any output h
 
 Without them, an error is shown in Dify as a short message with the request id, for example: "Scrokroad: deepseek-v4.1-flash is at capacity right now. Try again shortly or pick another model (HTTP 429, request id ...)."
 
-**Suggested for chat apps:** if you see "temporarily unavailable" or "at capacity", set **Retries** to 1 or 2, or choose a **Fallback Model** (for example `minimax-m3.1-flash`). Those errors come before any output, and a request that failed before any output is not charged.
+**Suggested for chat apps:** if you see "temporarily unavailable" or "at capacity", set **Retries** to 1 or 2, or choose a **Fallback Model** (for example `deepseek-v4.1-flash-1214`, which had no errors in our measurements). Those errors come before any output, and a request that failed before any output is not charged.
 
 **Shorter wait:** Reasoning Effort defaults to `high`. On the models that offer `none` (`deepseek-v4.1-flash`, `deepseek-v4.1-flash-uncensored`, `qwen4-35b-uncensored`), setting it to `none` turns reasoning off, so the model does not spend time reasoning before it answers.
 
