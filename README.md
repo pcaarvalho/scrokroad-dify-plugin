@@ -15,7 +15,7 @@
 - **Per-request usage.** Every request appears in the Scrokroad console with its tokens and cost. Requests that fail before any output are not charged; internal retries are never charged.
 
 ## Setup
-1. Create an account at https://scrokroad.com/signup?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-setup and add prepaid credits (USD, $5 to $500 per top-up). An account that has never paid can claim one small trial credit in the playground while it is available. No card needed.
+1. Create an account at https://scrokroad.com/signup?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-setup and add prepaid credits (USD, $5 to $500 per top-up).
 2. Create an API key in the console (keys are shown once and stored only as a hash) and, optionally, set a spend limit on it.
 3. In Dify, go to **Settings → Model Provider → Scrokroad**, paste the key and save. The key is checked with `GET /v1/models`, which runs no inference and costs nothing.
 4. Pick a model in any LLM node. The **Reasoning Effort** parameter takes the levels published for each model.
