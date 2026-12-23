@@ -61,6 +61,7 @@ parameter_rules:
       - deepseek-v4.1-flash
       - deepseek-v4.1-flash-uncensored
       - glm-5.3-uncensored
+      - glm-5.4-uncensored
       - kimi-k3.1-pro
       - kimi-k3.1-pro-turbo
       - kimi-k3.1-pro-uncensored

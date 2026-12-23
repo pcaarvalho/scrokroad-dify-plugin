@@ -52,7 +52,7 @@ Without them, an error is shown in Dify as a short message with the request id, 
 A model that reaches **Max Tokens** stops mid-answer, and the LLM node still ends as a success. Its **Structured Output** option repairs broken JSON (checked in Dify 1.21.0), so a cut answer can come out as a valid object with fields missing or shortened. If the next step depends on a complete answer, check the LLM node's `finish_reason` variable: `stop` is complete, `length` was cut.
 
 ## Models
-Prices in USD per 1M tokens (input / output), from https://scrokroad.com/pricing?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-models on 2026-12-18. The pricing page is authoritative; it also lists cached-input prices.
+Prices in USD per 1M tokens (input / output), from https://scrokroad.com/pricing?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-models on 2026-12-18; GLM-5.4 Uncensored at its launch in December 2026. The pricing page is authoritative; it also lists cached-input prices.
 
 | Model id | Name | Reasoning effort | Input / output |
 |---|---|---|---|
@@ -63,6 +63,7 @@ Prices in USD per 1M tokens (input / output), from https://scrokroad.com/pricing
 | `deepseek-v4.1-flash-uncensored` | DeepSeek V4.1 Flash 1214 Uncensored | none, low, medium, high, xhigh, max | $0.25 / $0.92 |
 | `glm-5.3-flash-uncensored` | GLM-5.3 Flash Uncensored | low, medium, high, xhigh, max | $0.25 / $1.03 |
 | `glm-5.3-uncensored` | GLM-5.3 Uncensored | low, medium, high, xhigh, max | $2.10 / $4.10 |
+| `glm-5.4-uncensored` | GLM-5.4 Uncensored | low, high, max | $2.60 / $4.90 |
 | `kimi-k3.1-pro` | Kimi K3.1 Pro | low, high, max | $1.50 / $7.20 |
 | `kimi-k3.1-pro-turbo` | Kimi K3.1 Pro Turbo | low, high, max | $2.20 / $9.80 |
 | `kimi-k3.1-pro-uncensored` | Kimi K3.1 Pro Uncensored | low, high, max | $3.10 / $7.50 |
