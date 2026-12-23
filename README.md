@@ -15,7 +15,7 @@
 - **Per-request usage.** Every request appears in the Scrokroad console with its tokens and cost. Requests that fail before any output are not charged; internal retries are never charged.
 
 ## Setup
-1. Create an account at https://scrokroad.com/signup?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-setup and add prepaid credits (USD, $5 to $500 per top-up).
+1. Create an account at https://scrokroad.com/signup?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-setup and add prepaid credits (USD, $5 to $500 per top-up). An account that has never paid can claim one small trial credit in the playground while it is available. No card needed.
 2. Create an API key in the console (keys are shown once and stored only as a hash) and, optionally, set a spend limit on it.
 3. In Dify, go to **Settings → Model Provider → Scrokroad**, paste the key and save. The key is checked with `GET /v1/models`, which runs no inference and costs nothing.
 4. Pick a model in any LLM node. The **Reasoning Effort** parameter takes the levels published for each model.
@@ -46,13 +46,16 @@ Without them, an error is shown in Dify as a short message with the request id, 
 - **Settings.** The fallback model gets only the parameters it accepts: `max_tokens` is capped at its limit, and a Reasoning Effort level it does not have is left out.
 - These two settings are available on the models listed below, not on custom model ids.
 
+## When a reply is cut
+A model that reaches **Max Tokens** stops mid-answer, and the LLM node still ends as a success. Its **Structured Output** option repairs broken JSON (checked in Dify 1.21.0), so a cut answer can come out as a valid object with fields missing or shortened. If the next step depends on a complete answer, check the LLM node's `finish_reason` variable: `stop` is complete, `length` was cut.
+
 ## Models
 Prices in USD per 1M tokens (input / output), from https://scrokroad.com/pricing?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-models on 2026-12-18. The pricing page is authoritative; it also lists cached-input prices.
 
 | Model id | Name | Reasoning effort | Input / output |
 |---|---|---|---|
 | `minimax-m3.1-flash` | MiniMax M3.1 Flash | low, high, max | $0.045 / $0.19 |
-| `qwen4-35b-uncensored` | Qwen4 35B Uncensored | none, low, medium, high, xhigh, max | $0.105 / $0.33 |
+| `qwen4-35b-uncensored` | Qwen4 35B Uncensored | none, low, high, xhigh, max | $0.105 / $0.33 |
 | `deepseek-v4.1-flash-1214` | DeepSeek V4.1 Flash 1214 | low, medium, high, xhigh, max | $0.086 / $0.27 |
 | `deepseek-v4.1-flash` | DeepSeek V4.1 Flash | none, low, high, max | $0.10 / $0.60 |
 | `deepseek-v4.1-flash-uncensored` | DeepSeek V4.1 Flash 1214 Uncensored | none, low, medium, high, xhigh, max | $0.25 / $0.92 |
