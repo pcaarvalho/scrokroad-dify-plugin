@@ -27,7 +27,9 @@ Without them, an error is shown in Dify as a short message with the request id, 
 
 **Suggested for chat apps:** if you see "temporarily unavailable" or "at capacity", set **Retries** to 1 or 2, or choose a **Fallback Model** (for example `deepseek-v4.1-flash-1214`, which had no errors in our measurements). Those errors come before any output, and a request that failed before any output is not charged.
 
-**Shorter wait:** Reasoning Effort defaults to `low`. On the models that offer `none` (`deepseek-v4.1-flash`, `deepseek-v4.1-flash-uncensored`, `qwen4-35b-uncensored`), setting it to `none` turns reasoning off, so the model does not spend time reasoning before it answers.
+**Reasoning Effort.** In an LLM node the level is sent only when the parameter is switched on; switched off, the model uses its own default. Since 0.0.3, switching it on starts at `low` instead of `high`, and the workflow Agent node, which always uses the plugin's defaults, runs at `low`. If you want deeper reasoning, choose a higher level in the LLM node.
+
+**Shorter wait:** On the models that offer `none` (`deepseek-v4.1-flash`, `deepseek-v4.1-flash-uncensored`, `qwen4-35b-uncensored`), setting it to `none` turns reasoning off, so the model does not spend time reasoning before it answers.
 
 | What happened | Retried | Sent to the fallback model |
 |---|---|---|
