@@ -12,7 +12,7 @@ help:
   title:
     en_US: Get your API key from Scrokroad
   url:
-    en_US: https://scrokroad.com/docs/authentication?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=provider-help
+    en_US: https://scrokroad.com/docs/integrations/dify?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=provider-help
 supported_model_types:
   - llm
 configurate_methods:

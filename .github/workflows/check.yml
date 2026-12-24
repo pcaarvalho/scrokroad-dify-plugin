@@ -27,3 +27,5 @@ jobs:
         run: |
           python -m py_compile main.py provider/scrokroad.py models/llm/llm.py
           python -c "from models.llm.llm import ScrokroadLargeLanguageModel; from provider.scrokroad import ScrokroadModelProvider"
+      - name: Retry and fallback tests (local fake server, no API call)
+        run: python -m unittest discover -s tests -v

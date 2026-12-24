@@ -23,12 +23,47 @@ parameter_rules:
     help:
       en_US: Reasoning effort for this model. Levels as published on https://scrokroad.com/models/deepseek-v4.1-flash ("none" turns reasoning off).
     required: false
-    default: high
+    default: low
     options:
       - none
       - low
       - high
       - max
+  - name: retries
+    label:
+      en_US: Retries
+    type: int
+    help:
+      en_US: >-
+        Off at 0. How many times the plugin sends the call again after a failed connection, HTTP 429 or a 5xx error,
+        waiting as long as the API asks (up to 60 s in total). It never repeats a call after output has started, after a
+        timeout, or after a connection lost mid-request, because that first call may have been billed. Every attempt is a
+        separate request in your Scrokroad console, where you can see what was charged.
+    required: false
+    default: 0
+    min: 0
+    max: 3
+  - name: fallback_model
+    label:
+      en_US: Fallback Model
+    type: string
+    help:
+      en_US: >-
+        Off when empty. If this model is at capacity or returns a 5xx error before any output, after the retries above, the
+        plugin sends the call once to the model chosen here, at that model's price. Settings it does not accept are left
+        out. It is not used after a timeout, because the first call may have been billed.
+    required: false
+    options:
+      - minimax-m3.1-flash
+      - qwen4-35b-uncensored
+      - deepseek-v4.1-flash-1214
+      - deepseek-v4.1-flash-uncensored
+      - glm-5.3-flash-uncensored
+      - glm-5.3-uncensored
+      - glm-5.4-uncensored
+      - kimi-k3.1-pro
+      - kimi-k3.1-pro-turbo
+      - kimi-k3.1-pro-uncensored
 pricing:
   input: '0.10'
   output: '0.60'
