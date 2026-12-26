@@ -71,7 +71,7 @@ Prices in USD per 1M tokens (input / output), from https://scrokroad.com/pricing
 All models have a 1,048,576-token context window. Other callable ids can be added as a custom model (**Add Model**, model id from https://scrokroad.com/models?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-models).
 
 ## Uncensored models
-"Uncensored" means refusal behaviour removed from the weights; otherwise the same model. Use of every model is governed by the Acceptable Use Policy (https://scrokroad.com/acceptable-use?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-aup): lawful use, including authorised security work.
+"Uncensored" means refusal behaviour removed from the weights; results can differ from the original model. Use of every model is governed by the Acceptable Use Policy (https://scrokroad.com/acceptable-use?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-aup): lawful use, including authorised security work.
 
 ## Privacy
 See [PRIVACY.md](PRIVACY.md).
