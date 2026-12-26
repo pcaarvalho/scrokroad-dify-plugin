@@ -25,6 +25,7 @@ parameter_rules:
     required: false
     default: low
     options:
+      - none
       - low
       - medium
       - high

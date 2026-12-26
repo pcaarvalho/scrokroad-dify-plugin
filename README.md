@@ -29,7 +29,7 @@ Without them, an error is shown in Dify as a short message with the request id, 
 
 **Reasoning Effort.** The level is sent only when the parameter is switched on; switched off, the model uses its own default. Since 0.0.3, switching it on starts at `low` instead of `high`. One case changes without you touching it: a workflow Agent node saved without any model parameters runs with the plugin's defaults (Dify 1.21.0), so it goes from `high` to `low`. To keep a level, choose it in the node.
 
-**Shorter wait:** On the models that offer `none` (`deepseek-v4.1-flash`, `deepseek-v4.1-flash-uncensored`, `qwen4-35b-uncensored`), setting it to `none` turns reasoning off, so the model does not spend time reasoning before it answers.
+**Shorter wait:** On the models that offer `none` (`deepseek-v4.1-flash-1214`, `deepseek-v4.1-flash`, `deepseek-v4.1-flash-uncensored`, `qwen4-35b-uncensored`), setting it to `none` turns reasoning off, so the model does not spend time reasoning before it answers.
 
 | What happened | Retried | Sent to the fallback model |
 |---|---|---|
@@ -58,7 +58,7 @@ Prices in USD per 1M tokens (input / output), from https://scrokroad.com/pricing
 |---|---|---|---|
 | `minimax-m3.1-flash` | MiniMax M3.1 Flash | low, high, max | $0.045 / $0.19 |
 | `qwen4-35b-uncensored` | Qwen4 35B Uncensored | none, low, high, xhigh, max | $0.105 / $0.33 |
-| `deepseek-v4.1-flash-1214` | DeepSeek V4.1 Flash 1214 | low, medium, high, xhigh, max | $0.086 / $0.27 |
+| `deepseek-v4.1-flash-1214` | DeepSeek V4.1 Flash 1214 | none, low, medium, high, xhigh, max | $0.086 / $0.27 |
 | `deepseek-v4.1-flash` | DeepSeek V4.1 Flash | none, low, high, max | $0.10 / $0.60 |
 | `deepseek-v4.1-flash-uncensored` | DeepSeek V4.1 Flash 1214 Uncensored | none, low, medium, high, xhigh, max | $0.25 / $0.92 |
 | `glm-5.3-flash-uncensored` | GLM-5.3 Flash Uncensored | low, medium, high, xhigh, max | $0.25 / $1.03 |
