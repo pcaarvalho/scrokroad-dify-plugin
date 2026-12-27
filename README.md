@@ -2,7 +2,7 @@
 
 [![check](https://github.com/pcaarvalho/scrokroad-dify-plugin/actions/workflows/check.yml/badge.svg)](https://github.com/pcaarvalho/scrokroad-dify-plugin/actions/workflows/check.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[Scrokroad](https://scrokroad.com/?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-intro) is an OpenAI- and Anthropic-compatible API for open-weight models, including uncensored variants, for security teams, red teamers, researchers and builders. This plugin adds Scrokroad's chat models to Dify through the OpenAI-compatible Chat Completions API (`https://api.scrokroad.com/v1`), with streaming and tool calls.
+[Scrokroad](https://scrokroad.com/?utm_source=dify-marketplace&utm_medium=plugin&utm_campaign=distribution-1217&utm_content=readme-intro) is an uncensored model provider for Dify, with uncensored DeepSeek, GLM, Kimi and Qwen open-weight models and a 1M-token context. Original DeepSeek, Kimi and MiniMax models are available too. It is an OpenAI- and Anthropic-compatible API for security teams, red teamers, researchers and builders. This plugin adds Scrokroad's chat models to Dify through the OpenAI-compatible Chat Completions API (`https://api.scrokroad.com/v1`), with streaming and tool calls.
 
 - **Source repository:** https://github.com/pcaarvalho/scrokroad-dify-plugin
 - **Contact:** hello@scrokroad.com

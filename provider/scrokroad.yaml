@@ -2,7 +2,7 @@ provider: scrokroad
 label:
   en_US: Scrokroad
 description:
-  en_US: Open-weight models, including uncensored variants, on prepaid USD credits with optional per-key spend limits.
+  en_US: "Uncensored model provider: DeepSeek, GLM, Kimi and Qwen open-weight models with 1M-token context, on prepaid USD credits with optional per-key spend limits."
 icon_small:
   en_US: icon.svg
 icon_large:
